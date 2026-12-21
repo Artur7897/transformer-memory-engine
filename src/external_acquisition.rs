@@ -12,6 +12,7 @@ pub enum ExternalSourceKind {
     Api,
     OtherEntity,
     Web,
+    Host,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,7 +41,7 @@ impl Memory {
         if session.last_disposition != Some(AcquisitionDisposition::ExternalSourceCandidate) {
             return Err("Internal search has not requested external context".into());
         }
-        if allowed_sources.is_empty() || allowed_sources.len() > 5 {
+        if allowed_sources.is_empty() || allowed_sources.len() > 6 {
             return Err("External source selection must be non-empty and bounded".into());
         }
         let mut kinds = allowed_sources.to_vec();

@@ -2,6 +2,7 @@ pub mod abstraction;
 pub mod anchor_lifecycle;
 pub mod acquisition;
 pub mod acquisition_session;
+pub mod adaptive_acquisition;
 pub mod external_acquisition;
 pub mod workflow;
 pub mod lifecycle;
@@ -90,6 +91,8 @@ pub struct Memory {
     pub states: BTreeMap<String, StateToken>,
     #[serde(default)]
     pub acquisition_sessions: BTreeMap<String, acquisition_session::AcquisitionSession>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) adaptive_acquisition_sessions: BTreeMap<String, adaptive_acquisition::AdaptiveAcquisitionSession>,
     #[serde(default)]
     pub lifecycle: lifecycle::TmeLifecycle,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -264,7 +267,7 @@ impl Memory {
     }
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        if self.has_experience_context() || self.has_significance_anchors() || self.has_sleep_cycle() {
+        if self.has_experience_context() || self.has_significance_anchors() || self.has_sleep_cycle() || self.has_adaptive_acquisition() {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "Extended metadata requires a versioned TME container"));
         }
         let bytes = serde_json::to_vec_pretty(self)?;
@@ -286,7 +289,7 @@ impl Memory {
             .validate_evidence_graph()
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
 
-        if memory.has_experience_context() || memory.has_significance_anchors() || memory.has_sleep_cycle() {
+        if memory.has_experience_context() || memory.has_significance_anchors() || memory.has_sleep_cycle() || memory.has_adaptive_acquisition() {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "Extended metadata requires a versioned TME container"));
         }
         Ok(memory)
