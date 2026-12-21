@@ -18,6 +18,7 @@ pub mod evidence_analysis;
 pub mod evidence_dependencies;
 pub mod evidence_quality;
 pub mod experience;
+pub mod experience_context;
 pub mod graph_integrity;
 pub mod hypotheses;
 pub mod learning_b;
@@ -120,6 +121,8 @@ pub struct Memory {
     pub(crate) retention_id_index: Option<BTreeSet<String>>,
     #[serde(default)]
     pub experiences: BTreeMap<String, experience::ExperienceRecord>,
+    #[serde(default, skip_serializing_if = "experience_context::ExperienceContext::is_empty")]
+    pub(crate) experience_context: experience_context::ExperienceContext,
     #[serde(default)]
     pub contextual_evidence: BTreeMap<String, contextual_evidence::ContextualEvidenceRecord>,
     #[serde(default)]
@@ -255,6 +258,9 @@ impl Memory {
     }
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
+        if self.has_experience_context() {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "Experience context requires a versioned TME container"));
+        }
         let bytes = serde_json::to_vec_pretty(self)?;
         let tmp = path.with_extension("tmp");
         fs::write(&tmp, bytes)?;
@@ -274,6 +280,9 @@ impl Memory {
             .validate_evidence_graph()
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
 
+        if memory.has_experience_context() {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "Experience context requires a versioned TME container"));
+        }
         Ok(memory)
     }
 }

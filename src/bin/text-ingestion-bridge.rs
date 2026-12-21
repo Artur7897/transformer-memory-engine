@@ -113,6 +113,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     Some(serde_json::json!({
                         "token_id": candidate.token_id,
+                    "experience_context": memory.experiences_for_token(&candidate.token_id),
                         "position": entry.position,
                         "text": entry.text,
                         "source": entry.source,
@@ -166,6 +167,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 Some(serde_json::json!({
                     "token_id": candidate.token_id,
+                    "experience_context": memory.experiences_for_token(&candidate.token_id),
                     "depth": candidate.depth,
                     "tier": format!("{:?}", candidate.tier),
                     "text": entry.text,
@@ -363,6 +365,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let entry = memory.text_memories.get(&candidate.token_id);
                 serde_json::json!({
                     "token_id": candidate.token_id,
+                    "experience_context": memory.experiences_for_token(&candidate.token_id),
                     "tier": format!("{:?}", candidate.tier),
                     "depth": candidate.depth,
                     "text": entry.map(|v|v.text.as_str()),
@@ -439,6 +442,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let entry = memory.text_memories.get(&candidate.token_id);
                 serde_json::json!({
                     "token_id": candidate.token_id,
+                    "experience_context": memory.experiences_for_token(&candidate.token_id),
                     "tier": format!("{:?}", candidate.tier),
                     "depth": candidate.depth,
                     "text": entry.map(|v|v.text.as_str()),
@@ -456,6 +460,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         "recall" => {
             let memory = state_container::load(&file, id, serial)?;
+            if !memory.experiences_for_token(&args[5]).is_empty() {
+                return Err("Use experience-context-bridge query or JSON search to preserve perspective".into());
+            }
             let entries = memory.recall_text_segments(&args[5]);
             if entries.is_empty() {
                 return Err("No text segments for anchor".into());

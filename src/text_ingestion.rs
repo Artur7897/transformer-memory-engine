@@ -59,6 +59,12 @@ impl Memory {
         {
             return Err("Invalid text document".into());
         }
+        // The Stage-14 experience API owns these documents. Generic ingestion
+        // cannot append unclassified content to their original experience.
+        if !self.experiences_for_token(&document.anchor_id).is_empty()
+            || document.segments.iter().any(|s| !self.experiences_for_token(&s.id).is_empty()) {
+            return Err("Use a new experience document; original experience is protected".into());
+        }
         let dimension = document.anchor_vector.len();
         let mut ids = BTreeSet::new();
         ids.insert(document.anchor_id.as_str());

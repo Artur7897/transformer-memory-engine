@@ -1,4 +1,4 @@
-//! CHIMERA binary state container v1.
+//! CHIMERA binary state container v1 and experience-context v2.
 //! Create-only initial implementation. Existing states are never overwritten.
 
 use crate::Memory;
@@ -7,7 +7,8 @@ use sha2::{Digest, Sha256};
 use std::{fs, io, path::Path};
 
 const MAGIC: &[u8; 8] = b"CHIMTME1";
-const VERSION: u32 = 1;
+const LEGACY_VERSION: u32 = 1;
+const EXPERIENCE_VERSION: u32 = 2;
 const HEADER_LEN: usize = 8 + 4 + 8 + 32;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -66,7 +67,8 @@ pub fn create(path: &Path, state_id: &str, entity_serial: &str, memory: &Memory)
 
     let mut bytes = Vec::with_capacity(HEADER_LEN + body.len());
     bytes.extend_from_slice(MAGIC);
-    bytes.extend_from_slice(&VERSION.to_le_bytes());
+    let version = if memory.has_experience_context() { EXPERIENCE_VERSION } else { LEGACY_VERSION };
+    bytes.extend_from_slice(&version.to_le_bytes());
     bytes.extend_from_slice(&(body.len() as u64).to_le_bytes());
     bytes.extend_from_slice(&digest);
     bytes.extend_from_slice(&body);
@@ -99,7 +101,7 @@ pub fn load(
     }
 
     let version = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
-    if version != VERSION {
+    if version != LEGACY_VERSION && version != EXPERIENCE_VERSION {
         return Err(invalid("Unsupported TME version"));
     }
 
@@ -120,6 +122,9 @@ pub fn load(
         return Err(invalid("TME entity or state binding mismatch"));
     }
 
+    if payload.memory.has_experience_context() != (version == EXPERIENCE_VERSION) {
+        return Err(invalid("TME experience context/version mismatch"));
+    }
     payload.memory.prepare_retention_writes().map_err(invalid)?;
     payload.memory.validate_evidence_graph().map_err(invalid)?;
     payload.memory.validate_state_metadata().map_err(invalid)?;

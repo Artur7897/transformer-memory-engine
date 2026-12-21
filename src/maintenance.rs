@@ -75,8 +75,11 @@ impl Memory {
         // Do not merge or delete: graph links and provenance are still owned
         // by the state validator and the relevant commit mechanism.
         let mut by_identity: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+        let experience_tokens = self.experience_token_ids();
         for (id, entry) in &self.text_memories {
             if self.token_kind(id) != Some(TokenKind::Memory) || self.is_anchor(id) == Some(true) { continue; }
+            // Autobiographical/source-context records are not interchangeable.
+            if experience_tokens.contains(id.as_str()) { continue; }
             by_identity.entry((entry.text.clone(), entry.source.clone()))
                 .or_default().push(id.clone());
         }

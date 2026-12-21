@@ -115,6 +115,7 @@ impl Memory {
             }
         }
 
+        self.validate_experience_context()?;
         Ok(())
     }
 }

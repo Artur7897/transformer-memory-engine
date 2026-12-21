@@ -140,6 +140,9 @@ impl Memory {
             }
             let entry = self.text_memories.get(id)
                 .ok_or_else(|| format!("Abstraction source has no text: {id}"))?;
+            if !self.experiences_for_token(id).is_empty() {
+                return Err("Experience-aware abstraction requires a provenance-preserving review".into());
+            }
             if self.is_anchor(id) == Some(true) {
                 return Err("Cannot summarize a structural anchor as a text segment".into());
             }
