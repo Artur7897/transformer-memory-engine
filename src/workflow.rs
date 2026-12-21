@@ -127,6 +127,7 @@ impl Memory {
     /// operations, then finish the sleep pass. Unresolved findings survive.
     /// Atomic clone-and-swap prevents half-completed pass counters on error.
     pub fn workflow_sleep_pass(&mut self, budget: usize) -> Result<SleepPassResult, String> {
+        if self.continuous_sleep_enabled() { return Err("Use continuous SLEEP step/pause instead of legacy workflow".into()); }
         if budget == 0 { return Err("Sleep pass budget must be positive".into()); }
         if self.lifecycle.phase != TmePhase::Sleep {
             return Err("Sleep pass requires SLEEP phase".into());

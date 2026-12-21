@@ -44,6 +44,7 @@ pub mod retention_analysis;
 pub mod retention_dynamics;
 pub mod retrieval_priority;
 pub mod slice;
+pub mod sleep_cycle;
 pub mod stability_dynamics;
 pub mod state_container;
 pub mod state_metadata_validation;
@@ -91,6 +92,8 @@ pub struct Memory {
     pub acquisition_sessions: BTreeMap<String, acquisition_session::AcquisitionSession>,
     #[serde(default)]
     pub lifecycle: lifecycle::TmeLifecycle,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) sleep_cycle: Option<sleep_cycle::SleepCycle>,
     #[serde(default)]
     pub abstraction_records: BTreeMap<String, text_abstraction::TextAbstractionRecord>,
     /// Text attached to Memory tokens. Default preserves old .tme files.
@@ -261,7 +264,7 @@ impl Memory {
     }
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        if self.has_experience_context() || self.has_significance_anchors() {
+        if self.has_experience_context() || self.has_significance_anchors() || self.has_sleep_cycle() {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "Extended metadata requires a versioned TME container"));
         }
         let bytes = serde_json::to_vec_pretty(self)?;
@@ -283,7 +286,7 @@ impl Memory {
             .validate_evidence_graph()
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
 
-        if memory.has_experience_context() || memory.has_significance_anchors() {
+        if memory.has_experience_context() || memory.has_significance_anchors() || memory.has_sleep_cycle() {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "Extended metadata requires a versioned TME container"));
         }
         Ok(memory)

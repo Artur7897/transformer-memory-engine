@@ -10,9 +10,11 @@ const MAGIC: &[u8; 8] = b"CHIMTME1";
 const LEGACY_VERSION: u32 = 1;
 const EXPERIENCE_VERSION: u32 = 2;
 const ANCHOR_VERSION: u32 = 3;
+const SLEEP_CYCLE_VERSION: u32 = 4;
 
 fn memory_version(memory: &Memory) -> u32 {
-    if memory.has_significance_anchors() { ANCHOR_VERSION }
+    if memory.has_sleep_cycle() { SLEEP_CYCLE_VERSION }
+    else if memory.has_significance_anchors() { ANCHOR_VERSION }
     else if memory.has_experience_context() { EXPERIENCE_VERSION }
     else { LEGACY_VERSION }
 }
@@ -108,7 +110,7 @@ pub fn load(
     }
 
     let version = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
-    if version != LEGACY_VERSION && version != EXPERIENCE_VERSION && version != ANCHOR_VERSION {
+    if version != LEGACY_VERSION && version != EXPERIENCE_VERSION && version != ANCHOR_VERSION && version != SLEEP_CYCLE_VERSION {
         return Err(invalid("Unsupported TME version"));
     }
 

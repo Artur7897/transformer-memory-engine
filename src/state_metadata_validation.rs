@@ -117,6 +117,7 @@ impl Memory {
 
         self.validate_experience_context()?;
         self.validate_significance_anchors()?;
+        self.validate_sleep_cycle()?;
         Ok(())
     }
 }

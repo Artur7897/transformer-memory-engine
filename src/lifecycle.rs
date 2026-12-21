@@ -35,12 +35,14 @@ impl Memory {
     }
     /// Read-only assessment during SLEEP. Semantic tasks are not executed here.
     pub fn lifecycle_sleep_assess(&self, budget:usize) -> Result<MaintenanceAssessment,String> {
+        if self.continuous_sleep_enabled() {return Err("Use continuous SLEEP step instead of legacy assessment".into());}
         if self.lifecycle.phase != TmePhase::Sleep {return Err("Not in sleep".into());}
         self.maintenance_assess(MaintenanceMode::Sleep,MaintenanceSignal::Routine,budget)
     }
     /// Only mark the inspection as finished. Real mutations need separate,
     /// explicit validated commits; this does not silently consolidate tokens.
     pub fn lifecycle_finish_sleep(&mut self) -> Result<(),String> {
+        if self.continuous_sleep_enabled() { return Err("Use continuous SLEEP step/pause instead of legacy finish".into()); }
         if self.lifecycle.phase != TmePhase::Sleep { return Err("Not in sleep".into()); }
         self.lifecycle.completed_sleep_passes=self.lifecycle.completed_sleep_passes
             .checked_add(1).ok_or("Sleep pass counter overflow")?;

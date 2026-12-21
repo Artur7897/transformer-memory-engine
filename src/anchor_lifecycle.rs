@@ -152,6 +152,13 @@ impl Memory {
         self.significance_anchors.get(&key(subject).ok()?)
     }
 
+    pub(crate) fn is_significance_protected(&self,id:&str)->bool {
+        self.significance_anchors.values().any(|a| a.active && match &a.registration.subject {
+            AnchorSubject::Token{token_id}=>token_id==id,
+            AnchorSubject::Relation{from,to}=>from==id||to==id,
+        })
+    }
+
     pub(crate) fn protected_significance_tokens(&self) -> BTreeSet<&str> {
         let mut tokens = BTreeSet::new();
         for entry in self.significance_anchors.values().filter(|a| a.active) {

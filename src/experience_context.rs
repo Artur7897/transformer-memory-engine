@@ -329,6 +329,10 @@ impl Memory {
     }
 
     /// Read-only metadata returned with an existing retrieval result.
+    pub(crate) fn experience_ids(&self) -> impl Iterator<Item=&str> {
+        self.experience_context.records.keys().map(String::as_str)
+    }
+
     pub(crate) fn experience_by_id(&self, id: &str) -> Option<&ExperienceEntry> {
         self.experience_context.records.get(id)
     }

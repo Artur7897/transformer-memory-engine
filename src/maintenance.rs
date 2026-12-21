@@ -1,6 +1,6 @@
 //! Shared Reflection/SLEEP assessment kernel. No semantic truth judgments.
 //! Assessment remains read-only; actions must pass their own commit checks.
-use crate::{Memory, reflect::ReflectReport, token_architecture::TokenKind};
+use crate::{Memory, token_architecture::TokenKind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -14,7 +14,7 @@ pub enum MaintenanceSignal { Routine, Urgent }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum MaintenanceFindingKind { PendingOperations, MixedTransition, UnresolvedExperience, ExactTextDuplicate }
+pub enum MaintenanceFindingKind { PendingOperations, MixedTransition, UnresolvedExperience, ExactTextDuplicate, AnchorReassessment }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MaintenanceFinding {
@@ -34,6 +34,53 @@ pub struct MaintenanceAssessment {
 }
 
 impl Memory {
+    pub(crate) fn inspect_pending_operations(&self, id: &str) -> Result<Option<MaintenanceFinding>, String> {
+        let d = self.dynamics(id).ok_or("Missing token dynamics")?;
+        Ok((d.pending_operations() > 0).then(|| MaintenanceFinding {
+            kind: MaintenanceFindingKind::PendingOperations,
+            token_ids: vec![id.to_owned()],
+            note: format!("{} operations pending inspection", d.pending_operations()),
+            requires_semantics: false,
+        }))
+    }
+
+    pub(crate) fn inspect_mixed_transition(&self, key: &str) -> Result<Option<MaintenanceFinding>, String> {
+        let Some(e) = self.transitions.get(key) else { return Ok(None); };
+        if e.observed == 0 || e.missed == 0 { return Ok(None); }
+        let (from,to):(String,String) = serde_json::from_str(key).map_err(|_| "Invalid transition key")?;
+        Ok(Some(MaintenanceFinding {
+            kind: MaintenanceFindingKind::MixedTransition,
+            token_ids: vec![from,to], note:"Observed and missed transitions coexist; no truth decision".into(),
+            requires_semantics:false,
+        }))
+    }
+
+    pub(crate) fn inspect_unresolved_experience(&self, id: &str) -> Option<MaintenanceFinding> {
+        self.experiences.get(id).filter(|e| e.observed.is_none()).map(|_| MaintenanceFinding {
+            kind: MaintenanceFindingKind::UnresolvedExperience,
+            token_ids: vec![id.to_owned()], note:"Experience outcome unresolved".into(),
+            requires_semantics:false,
+        })
+    }
+
+    pub(crate) fn duplicate_finding(ids: Vec<String>) -> MaintenanceFinding {
+        MaintenanceFinding { kind: MaintenanceFindingKind::ExactTextDuplicate, token_ids: ids,
+            note:"Exact content and source; candidate for provenance-safe consolidation".into(),
+            requires_semantics:false }
+    }
+
+    pub(crate) fn maintenance_duplicate_groups(&self) -> Vec<Vec<String>> {
+        let mut by_identity: BTreeMap<(&str,&str),Vec<String>> = BTreeMap::new();
+        let experience_tokens = self.experience_token_ids();
+        let significance_tokens = self.protected_significance_tokens();
+        for (id,entry) in &self.text_memories {
+            if self.token_kind(id) != Some(TokenKind::Memory) || self.is_anchor(id) == Some(true)
+                || experience_tokens.contains(id.as_str()) || significance_tokens.contains(id.as_str()) { continue; }
+            by_identity.entry((entry.text.as_str(),entry.source.as_str())).or_default().push(id.clone());
+        }
+        by_identity.into_values().filter(|ids| ids.len()>1).collect()
+    }
+
     /// Both modes share *exactly* this deterministic analysis. Difference is
     /// the caller's inspection budget, not a separate model of memory truth.
     /// An urgent event may be assessed during Reflection immediately.
@@ -44,55 +91,18 @@ impl Memory {
         finding_budget: usize,
     ) -> Result<MaintenanceAssessment, String> {
         if finding_budget == 0 { return Err("Maintenance budget must be positive".into()); }
-        let report: ReflectReport = self.reflect_preview()?;
         let mut findings = Vec::new();
-        for token in report.pending_tokens {
-            findings.push(MaintenanceFinding {
-                kind: MaintenanceFindingKind::PendingOperations,
-                token_ids: vec![token.state_id],
-                note: format!("{} operations pending inspection", token.pending_operations),
-                requires_semantics: false,
-            });
+        for id in self.states.keys() {
+            if let Some(f) = self.inspect_pending_operations(id)? { findings.push(f); }
         }
-        for relation in report.mixed_transitions {
-            findings.push(MaintenanceFinding {
-                kind: MaintenanceFindingKind::MixedTransition,
-                token_ids: vec![relation.from, relation.to],
-                note: "Observed and missed transitions coexist; no truth decision".into(),
-                requires_semantics: false,
-            });
+        for key in self.transitions.keys() {
+            if let Some(f) = self.inspect_mixed_transition(key)? { findings.push(f); }
         }
-        for id in report.pending_experience_ids {
-            findings.push(MaintenanceFinding {
-                kind: MaintenanceFindingKind::UnresolvedExperience,
-                token_ids: vec![id],
-                note: "Experience outcome unresolved".into(),
-                requires_semantics: false,
-            });
+        for id in self.experiences.keys() {
+            if let Some(f) = self.inspect_unresolved_experience(id) { findings.push(f); }
         }
-        // A precise duplicate candidate means exact text and same explicit
-        // source. Cross-source paraphrases need separate semantic Abstraction.
-        // Do not merge or delete: graph links and provenance are still owned
-        // by the state validator and the relevant commit mechanism.
-        let mut by_identity: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
-        let experience_tokens = self.experience_token_ids();
-        let significance_tokens = self.protected_significance_tokens();
-        for (id, entry) in &self.text_memories {
-            if self.token_kind(id) != Some(TokenKind::Memory) || self.is_anchor(id) == Some(true) { continue; }
-            // Autobiographical/source-context records are not interchangeable.
-            if experience_tokens.contains(id.as_str()) || significance_tokens.contains(id.as_str()) { continue; }
-            by_identity.entry((entry.text.clone(), entry.source.clone()))
-                .or_default().push(id.clone());
-        }
-        for (_, ids) in by_identity {
-            if ids.len() > 1 {
-                findings.push(MaintenanceFinding {
-                    kind: MaintenanceFindingKind::ExactTextDuplicate,
-                    token_ids: ids,
-                    note: "Exact content and source; candidate for provenance-safe consolidation".into(),
-                    requires_semantics: false,
-                });
-            }
+        for ids in self.maintenance_duplicate_groups() {
+            findings.push(Self::duplicate_finding(ids));
         }
         findings.sort_by(|a, b| a.token_ids.cmp(&b.token_ids).then_with(|| a.note.cmp(&b.note)));
         let total = findings.len();
@@ -130,6 +140,24 @@ impl Memory {
         &mut self,
         acknowledgements: &[OperationAcknowledgement],
     ) -> Result<MaintenanceCommitReport, String> {
+        let mut staged = self.clone();
+        staged.acknowledge_exact_operations(acknowledgements)?;
+        staged.validate_state_metadata()?;
+        let remaining = staged.maintenance_assess(
+            MaintenanceMode::Sleep, MaintenanceSignal::Routine, usize::MAX,
+        )?;
+        let report = MaintenanceCommitReport {
+            acknowledged: acknowledgements.iter().map(|e| e.token_id.clone()).collect(),
+            outstanding_findings: remaining.findings_total,
+            additional_review_required: remaining.findings_total > 0,
+        };
+        *self = staged;
+        Ok(report)
+    }
+
+    /// Internal exact-counter commit. Validate the entire batch before mutation.
+    /// No whole-memory findings scan; the enclosing transaction validates state.
+    pub(crate) fn acknowledge_exact_operations(&mut self, acknowledgements: &[OperationAcknowledgement]) -> Result<(), String> {
         use std::collections::BTreeSet;
         let mut unique = BTreeSet::new();
         for entry in acknowledgements {
@@ -143,22 +171,11 @@ impl Memory {
                 return Err("Stale or already completed maintenance acknowledgement".into());
             }
         }
-        let mut staged = self.clone();
         for entry in acknowledgements {
-            let dyn_state = staged.token_dynamics.entry(entry.token_id.clone()).or_default();
+            let dyn_state = self.token_dynamics.entry(entry.token_id.clone()).or_default();
             dyn_state.last_reflected_operations = entry.expected_operations;
         }
-        staged.validate_state_metadata()?;
-        let remaining = staged.maintenance_assess(
-            MaintenanceMode::Sleep, MaintenanceSignal::Routine, usize::MAX,
-        )?;
-        let report = MaintenanceCommitReport {
-            acknowledged: acknowledgements.iter().map(|e| e.token_id.clone()).collect(),
-            outstanding_findings: remaining.findings_total,
-            additional_review_required: remaining.findings_total > 0,
-        };
-        *self = staged;
-        Ok(report)
+        Ok(())
     }
 
     /// Convenience method for a bounded, deterministic inspection pass.
