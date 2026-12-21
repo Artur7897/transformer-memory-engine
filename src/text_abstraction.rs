@@ -132,6 +132,7 @@ impl Memory {
             return Err("Invalid abstraction request".into());
         }
         let mut unique = BTreeSet::new();
+        let protected = self.protected_significance_tokens();
         let mut sources = Vec::new();
         for id in &request.source_token_ids {
             if !unique.insert(id) { return Err("Duplicate source token ID".into()); }
@@ -140,6 +141,9 @@ impl Memory {
             }
             let entry = self.text_memories.get(id)
                 .ok_or_else(|| format!("Abstraction source has no text: {id}"))?;
+            if protected.contains(id.as_str()) {
+                return Err("Active significance anchor requires a reviewed preservation plan".into());
+            }
             if !self.experiences_for_token(id).is_empty() {
                 return Err("Experience-aware abstraction requires a provenance-preserving review".into());
             }

@@ -9,6 +9,13 @@ use std::{fs, io, path::Path};
 const MAGIC: &[u8; 8] = b"CHIMTME1";
 const LEGACY_VERSION: u32 = 1;
 const EXPERIENCE_VERSION: u32 = 2;
+const ANCHOR_VERSION: u32 = 3;
+
+fn memory_version(memory: &Memory) -> u32 {
+    if memory.has_significance_anchors() { ANCHOR_VERSION }
+    else if memory.has_experience_context() { EXPERIENCE_VERSION }
+    else { LEGACY_VERSION }
+}
 const HEADER_LEN: usize = 8 + 4 + 8 + 32;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -67,7 +74,7 @@ pub fn create(path: &Path, state_id: &str, entity_serial: &str, memory: &Memory)
 
     let mut bytes = Vec::with_capacity(HEADER_LEN + body.len());
     bytes.extend_from_slice(MAGIC);
-    let version = if memory.has_experience_context() { EXPERIENCE_VERSION } else { LEGACY_VERSION };
+    let version = memory_version(memory);
     bytes.extend_from_slice(&version.to_le_bytes());
     bytes.extend_from_slice(&(body.len() as u64).to_le_bytes());
     bytes.extend_from_slice(&digest);
@@ -101,7 +108,7 @@ pub fn load(
     }
 
     let version = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
-    if version != LEGACY_VERSION && version != EXPERIENCE_VERSION {
+    if version != LEGACY_VERSION && version != EXPERIENCE_VERSION && version != ANCHOR_VERSION {
         return Err(invalid("Unsupported TME version"));
     }
 
@@ -122,8 +129,8 @@ pub fn load(
         return Err(invalid("TME entity or state binding mismatch"));
     }
 
-    if payload.memory.has_experience_context() != (version == EXPERIENCE_VERSION) {
-        return Err(invalid("TME experience context/version mismatch"));
+    if memory_version(&payload.memory) != version {
+        return Err(invalid("TME metadata/version mismatch"));
     }
     payload.memory.prepare_retention_writes().map_err(invalid)?;
     payload.memory.validate_evidence_graph().map_err(invalid)?;

@@ -329,6 +329,10 @@ impl Memory {
     }
 
     /// Read-only metadata returned with an existing retrieval result.
+    pub(crate) fn experience_by_id(&self, id: &str) -> Option<&ExperienceEntry> {
+        self.experience_context.records.get(id)
+    }
+
     pub(crate) fn experience_token_ids(&self) -> BTreeSet<&str> {
         self.experience_context.records.values().map(|e| e.input.token_id.as_str()).collect()
     }

@@ -1,4 +1,5 @@
 pub mod abstraction;
+pub mod anchor_lifecycle;
 pub mod acquisition;
 pub mod acquisition_session;
 pub mod external_acquisition;
@@ -102,6 +103,8 @@ pub struct Memory {
     /// Independent anchor property; TokenKind remains unchanged.
     #[serde(default)]
     pub anchor_tokens: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) significance_anchors: BTreeMap<String, anchor_lifecycle::SignificanceAnchor>,
     /// Additional L3 inertia, 0.0 by default for backward compatibility.
     #[serde(default)]
     pub memory_l3_inertia_bonus: f32,
@@ -258,8 +261,8 @@ impl Memory {
     }
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        if self.has_experience_context() {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "Experience context requires a versioned TME container"));
+        if self.has_experience_context() || self.has_significance_anchors() {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "Extended metadata requires a versioned TME container"));
         }
         let bytes = serde_json::to_vec_pretty(self)?;
         let tmp = path.with_extension("tmp");
@@ -280,8 +283,8 @@ impl Memory {
             .validate_evidence_graph()
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
 
-        if memory.has_experience_context() {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "Experience context requires a versioned TME container"));
+        if memory.has_experience_context() || memory.has_significance_anchors() {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "Extended metadata requires a versioned TME container"));
         }
         Ok(memory)
     }
