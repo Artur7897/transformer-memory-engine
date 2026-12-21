@@ -92,6 +92,9 @@ impl Memory {
     }
 
     pub fn set_token_kind(&mut self, id: &str, kind: TokenKind) -> Result<(), String> {
+        if kind != TokenKind::Skill && self.registered_skill_token(id) {
+            return Err("Versioned skill token cannot be reclassified".into());
+        }
         if !self.states.contains_key(id) {
             return Err("Unknown token".into());
         }

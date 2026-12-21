@@ -119,6 +119,7 @@ impl Memory {
         self.validate_significance_anchors()?;
         self.validate_sleep_cycle()?;
         self.validate_adaptive_acquisition()?;
+        self.validate_skill_lifecycle()?;
         Ok(())
     }
 }

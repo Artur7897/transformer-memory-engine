@@ -14,7 +14,7 @@ pub enum MaintenanceSignal { Routine, Urgent }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum MaintenanceFindingKind { PendingOperations, MixedTransition, UnresolvedExperience, ExactTextDuplicate, AnchorReassessment }
+pub enum MaintenanceFindingKind { PendingOperations, MixedTransition, UnresolvedExperience, ExactTextDuplicate, AnchorReassessment, SkillReviewRequired }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MaintenanceFinding {
@@ -103,6 +103,9 @@ impl Memory {
         }
         for ids in self.maintenance_duplicate_groups() {
             findings.push(Self::duplicate_finding(ids));
+        }
+        for (id,revision) in self.skill_revision_keys() {
+            if let Some((finding,_))=self.skill_review_candidate(id,revision)? {findings.push(finding);}
         }
         findings.sort_by(|a, b| a.token_ids.cmp(&b.token_ids).then_with(|| a.note.cmp(&b.note)));
         let total = findings.len();

@@ -23,6 +23,7 @@ pub enum SleepTarget {
     Experience { id: String },
     Anchor { subject: AnchorSubject },
     Abstraction { id: String },
+    SkillRevision { skill_id:String, revision:u32 },
     DuplicateGroup { digest: String, chunk: usize, members: Vec<String> },
 }
 
@@ -113,6 +114,7 @@ fn valid_target(t:&SleepTarget)->bool {
             AnchorSubject::Token{token_id}=>!token_id.is_empty(),
             AnchorSubject::Relation{from,to}=>!from.is_empty()&&!to.is_empty(),
         },
+        SleepTarget::SkillRevision{skill_id,revision}=>!skill_id.is_empty()&&*revision>0,
         SleepTarget::DuplicateGroup{digest,members,..}=>good_digest(digest)&&members.len()<=DUPLICATE_CHUNK
             &&members.iter().all(|id|!id.is_empty())&&members.iter().collect::<BTreeSet<_>>().len()==members.len(),
     }
@@ -172,6 +174,7 @@ impl Memory {
             SleepTarget::Experience{id}=>self.experience_by_id(id).is_some(),
             SleepTarget::Anchor{subject}=>self.significance_anchor(subject).is_some(),
             SleepTarget::Abstraction{id}=>self.abstraction_records.contains_key(id),
+            SleepTarget::SkillRevision{skill_id,revision}=>self.skill_revision_keys().any(|(id,rev)|id==skill_id.as_str()&&rev==*revision),
             SleepTarget::DuplicateGroup{..}=>true,
         }
     }
@@ -200,6 +203,7 @@ impl Memory {
         v.extend(self.experience_ids().map(|id|SleepTarget::Experience{id:id.to_owned()}));
         v.extend(self.significance_anchors().into_iter().map(|a|SleepTarget::Anchor{subject:a.registration.subject.clone()}));
         v.extend(self.abstraction_records.keys().map(|id|SleepTarget::Abstraction{id:id.clone()}));
+        v.extend(self.skill_revision_keys().map(|(id,revision)|SleepTarget::SkillRevision{skill_id:id.into(),revision}));
         for group in self.maintenance_duplicate_groups() {
             let first=self.text_memories.get(&group[0]).ok_or("Missing duplicate text")?;
             let digest=sha(&(first.text.as_str(),first.source.as_str()))?;
@@ -255,6 +259,7 @@ impl Memory {
                 Some((MaintenanceFinding{kind:MaintenanceFindingKind::AnchorReassessment,token_ids:ids,
                     note:"Review significance only if justified; no automatic adjustment".into(),requires_semantics:true},fingerprint))
             }
+            SleepTarget::SkillRevision{skill_id,revision}=>self.skill_review_candidate(skill_id,*revision)?,
             SleepTarget::DuplicateGroup{digest,members,..}=>{
                 let mut ids=Vec::new();
                 let mut entries=Vec::new();
