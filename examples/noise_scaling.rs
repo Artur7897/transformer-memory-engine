@@ -6,6 +6,9 @@ use std::hint::black_box;
 use std::time::Instant;
 use transformer_memory_engine::{state_container, Memory, StateToken};
 
+#[path = "noise_review/mod.rs"]
+mod review;
+
 const DIMS: usize = 32;
 const TASKS: usize = 24;
 const POSITIVE: usize = 20;
@@ -423,6 +426,7 @@ fn report_checkpoint(c:&mut Corpus,ingestion_ms:f64,repetitions:usize)->Result<C
 #[derive(Serialize)]
 struct SeedReport { seed:u64, checkpoints:Vec<CheckpointReport> }
 fn main()->Result<(),Box<dyn std::error::Error>> {
+    if std::env::args().skip(1).any(|s|s=="--review") { return review::run_cli(); }
     let quick=std::env::args().skip(1).any(|s|s=="--quick");
     let checkpoints:Vec<(u32,usize)>=if quick {
         vec![(0,64),(1,256),(5,1024),(20,4096)]
