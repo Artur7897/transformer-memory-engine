@@ -426,6 +426,7 @@ fn report_checkpoint(c:&mut Corpus,ingestion_ms:f64,repetitions:usize)->Result<C
 #[derive(Serialize)]
 struct SeedReport { seed:u64, checkpoints:Vec<CheckpointReport> }
 fn main()->Result<(),Box<dyn std::error::Error>> {
+    if std::env::args().skip(1).any(|s|s=="--adversarial") { return review::adversarial_cli(); }
     if std::env::args().skip(1).any(|s|s=="--integrated") { return review::integrated_cli(); }
     if std::env::args().skip(1).any(|s|s=="--review") { return review::run_cli(); }
     let quick=std::env::args().skip(1).any(|s|s=="--quick");

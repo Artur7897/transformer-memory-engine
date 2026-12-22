@@ -2,6 +2,8 @@
 //! The verifier is a controlled fixture, not an automatic truth detector.
 use super::*;
 mod integrated;
+mod adversarial;
+pub(super) fn adversarial_cli() -> Result<(), Box<dyn std::error::Error>> { adversarial::run_cli() }
 pub(super) fn integrated_cli() -> Result<(), Box<dyn std::error::Error>> { integrated::run_cli() }
 use serde_json::Value;
 use transformer_memory_engine::{
