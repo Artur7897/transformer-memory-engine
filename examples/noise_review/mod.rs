@@ -3,6 +3,8 @@
 use super::*;
 mod integrated;
 mod adversarial;
+mod recovery;
+pub(super) fn recovery_cli() -> Result<(), Box<dyn std::error::Error>> { recovery::run_cli() }
 pub(super) fn adversarial_cli() -> Result<(), Box<dyn std::error::Error>> { adversarial::run_cli() }
 pub(super) fn integrated_cli() -> Result<(), Box<dyn std::error::Error>> { integrated::run_cli() }
 use serde_json::Value;
