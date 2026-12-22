@@ -1,6 +1,8 @@
 //! Phase 7: explicit host review of misleading graph relations.
 //! The verifier is a controlled fixture, not an automatic truth detector.
 use super::*;
+mod integrated;
+pub(super) fn integrated_cli() -> Result<(), Box<dyn std::error::Error>> { integrated::run_cli() }
 use serde_json::Value;
 use transformer_memory_engine::{
     adaptive_acquisition::*,
