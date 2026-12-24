@@ -1,12 +1,13 @@
-use std::{env, io, path::Path, process};
+use std::{env, io, path::Path, process, thread, time::{Duration, Instant}};
 use transformer_memory_engine::pdp_identity::{read_package, verify_state};
+use transformer_memory_engine::pdp_lifecycle::{RuntimeSession, status, unix_millis};
 
-const USAGE: &str = "PDP Runtime foundation 0.1.0\nUsage: pdp-runtime inspect <identity.webp>\n       pdp-runtime verify <identity.webp> <state.tme>\n       pdp-runtime --version";
+const USAGE: &str = "PDP Runtime lifecycle laboratory 0.2.0\nUsage: pdp-runtime inspect <identity.webp>\n       pdp-runtime verify <identity.webp> <state.tme>\n       pdp-runtime lifecycle-status <identity.webp> <state.tme> <runtime-dir>\n       pdp-runtime lifecycle-run <identity.webp> <state.tme> <runtime-dir> <seconds:1..3600>\n       pdp-runtime --version";
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     match args.as_slice() {
-        [cmd] if cmd == "--version" => println!("pdp-runtime 0.1.0 (read-only foundation)"),
+        [cmd] if cmd == "--version" => println!("pdp-runtime 0.2.0 (lifecycle laboratory; no tool/model execution)"),
         [cmd] if cmd == "--help" || cmd == "-h" => println!("{USAGE}"),
         [cmd, image] if cmd == "inspect" => {
             let package = read_package(Path::new(image))?;
@@ -16,6 +17,34 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let package = read_package(Path::new(image))?;
             let report = verify_state(&package, Path::new(state))?;
             println!("{}", serde_json::to_string_pretty(&report)?);
+        }
+        [cmd, image, state, dir] if cmd == "lifecycle-status" => {
+            let package = read_package(Path::new(image))?;
+            let checkpoint = status(&package, Path::new(state), Path::new(dir))?;
+            println!("{}", serde_json::to_string_pretty(&serde_json::json!({
+                "checkpoint": checkpoint, "process_liveness_verified": false,
+                "ownership_verified": false, "execution_enabled": false
+            }))?);
+        }
+        [cmd, image, state, dir, duration] if cmd == "lifecycle-run" => {
+            let seconds = duration.to_str().and_then(|s| s.parse::<u64>().ok())
+                .filter(|s| (1..=3600).contains(s))
+                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Expected 1..3600 seconds"))?;
+            let package = read_package(Path::new(image))?;
+            let mut session = RuntimeSession::start(&package, Path::new(state), Path::new(dir), unix_millis()?)?;
+            let mut last = Instant::now();
+            for _ in 0..seconds {
+                thread::sleep(Duration::from_secs(1));
+                let now = Instant::now();
+                let elapsed = u64::try_from(now.duration_since(last).as_millis())?;
+                session.checkpoint(elapsed, unix_millis()?)?;
+                last = now;
+            }
+            let stopped = session.finish()?;
+            println!("{}", serde_json::to_string_pretty(&serde_json::json!({
+                "checkpoint": stopped, "ownership_verified": false,
+                "execution_enabled": false
+            }))?);
         }
         _ => return Err(io::Error::new(io::ErrorKind::InvalidInput, USAGE).into()),
     }

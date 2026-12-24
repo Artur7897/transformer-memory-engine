@@ -49,6 +49,7 @@ pub mod sleep_cycle;
 pub mod skill_lifecycle;
 pub mod stability_dynamics;
 pub mod pdp_identity;
+pub mod pdp_lifecycle;
 pub mod state_container;
 pub mod state_metadata_validation;
 pub mod temporal_dependencies;
