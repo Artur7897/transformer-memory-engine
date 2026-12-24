@@ -50,6 +50,7 @@ pub mod skill_lifecycle;
 pub mod stability_dynamics;
 pub mod pdp_identity;
 pub mod pdp_lifecycle;
+pub mod pdp_perception;
 pub mod state_container;
 pub mod state_metadata_validation;
 pub mod temporal_dependencies;
@@ -137,6 +138,9 @@ pub struct Memory {
     pub experiences: BTreeMap<String, experience::ExperienceRecord>,
     #[serde(default, skip_serializing_if = "experience_context::ExperienceContext::is_empty")]
     pub(crate) experience_context: experience_context::ExperienceContext,
+    /// Structured local runtime receipts, separate from semantic experience tokens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) runtime_perception: Option<pdp_perception::RuntimePerceptionLedger>,
     #[serde(default)]
     pub contextual_evidence: BTreeMap<String, contextual_evidence::ContextualEvidenceRecord>,
     #[serde(default)]

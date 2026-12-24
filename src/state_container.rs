@@ -1,5 +1,5 @@
-//! CHIMERA binary state container v1 and experience-context v2.
-//! Create-only initial implementation. Existing states are never overwritten.
+//! Versioned CHIMERA state container with atomic, locked updates.
+//! Legacy versions 1–6 remain supported; version 7 stores runtime perception.
 
 use crate::Memory;
 use serde::{Deserialize, Serialize};
@@ -13,9 +13,11 @@ const ANCHOR_VERSION: u32 = 3;
 const SLEEP_CYCLE_VERSION: u32 = 4;
 const ADAPTIVE_ACQUISITION_VERSION: u32 = 5;
 const SKILL_LIFECYCLE_VERSION: u32 = 6;
+const RUNTIME_PERCEPTION_VERSION: u32 = 7;
 
 fn memory_version(memory: &Memory) -> u32 {
-    if memory.has_skill_lifecycle() { SKILL_LIFECYCLE_VERSION }
+    if memory.has_runtime_perception() { RUNTIME_PERCEPTION_VERSION }
+    else if memory.has_skill_lifecycle() { SKILL_LIFECYCLE_VERSION }
     else if memory.has_adaptive_acquisition() { ADAPTIVE_ACQUISITION_VERSION }
     else if memory.has_sleep_cycle() { SLEEP_CYCLE_VERSION }
     else if memory.has_significance_anchors() { ANCHOR_VERSION }
@@ -69,6 +71,7 @@ fn validate_identity(path: &Path, state_id: &str, entity_serial: &str) -> io::Re
 pub fn create(path: &Path, state_id: &str, entity_serial: &str, memory: &Memory) -> io::Result<()> {
     validate_identity(path, state_id, entity_serial)?;
     memory.validate_state_metadata().map_err(invalid)?;
+    memory.validate_runtime_perception_binding(state_id, entity_serial).map_err(invalid)?;
 
     let payload = Payload {
         state_id: state_id.to_owned(),
@@ -114,7 +117,7 @@ pub fn load(
     }
 
     let version = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
-    if version != LEGACY_VERSION && version != EXPERIENCE_VERSION && version != ANCHOR_VERSION && version != SLEEP_CYCLE_VERSION && version != ADAPTIVE_ACQUISITION_VERSION && version != SKILL_LIFECYCLE_VERSION {
+    if version != LEGACY_VERSION && version != EXPERIENCE_VERSION && version != ANCHOR_VERSION && version != SLEEP_CYCLE_VERSION && version != ADAPTIVE_ACQUISITION_VERSION && version != SKILL_LIFECYCLE_VERSION && version != RUNTIME_PERCEPTION_VERSION {
         return Err(invalid("Unsupported TME version"));
     }
 
@@ -141,6 +144,7 @@ pub fn load(
     payload.memory.prepare_retention_writes().map_err(invalid)?;
     payload.memory.validate_evidence_graph().map_err(invalid)?;
     payload.memory.validate_state_metadata().map_err(invalid)?;
+    payload.memory.validate_runtime_perception_binding(expected_state_id, expected_entity_serial).map_err(invalid)?;
 
     Ok(payload.memory)
 }

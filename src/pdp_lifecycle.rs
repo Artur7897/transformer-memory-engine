@@ -79,6 +79,16 @@ fn validate(snapshot: &Snapshot, package: &IdentityPackage) -> io::Result<()> {
         snapshot.state_id != b.continuity.tme_state_id {
         return Err(invalid("Lifecycle binding mismatch"));
     }
+    validate_snapshot_shape(snapshot)
+}
+
+/// Structural validation for a checkpoint embedded in TME.
+/// Not proof of its origin; live import still validates against the package.
+pub(crate) fn validate_snapshot_shape(snapshot: &Snapshot) -> io::Result<()> {
+    if snapshot.schema != SCHEMA || snapshot.identity_sha256.len() != 64 ||
+        !snapshot.identity_sha256.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+        return Err(invalid("Invalid lifecycle schema or identity digest"));
+    }
     if snapshot.sequence == 0 || snapshot.started_sessions == 0 ||
         snapshot.current.session != snapshot.started_sessions ||
         snapshot.current.outcome == Outcome::Interrupted ||
@@ -209,6 +219,23 @@ pub fn status(package: &IdentityPackage, state: &Path, dir: &Path) -> io::Result
     verify_state(package, state)?;
     ensure_dir(dir)?;
     load_slots(dir, package)
+}
+
+/// Hold the existing lifecycle lock across loading and a trusted consumer.
+pub(crate) fn with_locked_snapshot<T>(
+    package: &IdentityPackage, state: &Path, dir: &Path,
+    consume: impl FnOnce(&Snapshot) -> io::Result<T>,
+) -> io::Result<T> {
+    verify_state(package, state)?;
+    ensure_dir(dir)?;
+    let path = dir.join(format!("{}.lifecycle.lock", package.binding.continuity.runtime_id));
+    if !ensure_regular(&path)? {
+        return Err(invalid("No existing lifecycle lock; activation is not implicit"));
+    }
+    let lock = OpenOptions::new().read(true).write(true).open(path)?;
+    lock.try_lock_exclusive()?;
+    let snapshot = load_slots(dir, package)?.ok_or_else(|| invalid("No lifecycle checkpoint"))?;
+    consume(&snapshot)
 }
 
 /// Local runtime-directory lock held for the lifetime of this process/session.

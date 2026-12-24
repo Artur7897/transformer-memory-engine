@@ -168,7 +168,8 @@ pub fn parse_package(bytes: &[u8]) -> io::Result<IdentityPackage> {
 }
 
 /// Loads an explicitly selected, trusted local state without changing the file.
-/// The existing state container binds serial and state UUID, not runtime UUID.
+/// Legacy states bind serial and state UUID; a perception ledger also pins
+/// the runtime UUID and package digest.
 /// This is not an ownership, entitlement, or authorization check.
 pub fn verify_state(package: &IdentityPackage, path: &Path) -> io::Result<StateVerification> {
     validate_binding(&package.binding)?;
@@ -177,6 +178,7 @@ pub fn verify_state(package: &IdentityPackage, path: &Path) -> io::Result<StateV
     }
     let b = &package.binding;
     let memory = state_container::load(path, &b.continuity.tme_state_id, &b.entity_serial)?;
+    crate::pdp_perception::check_package(&memory, package)?;
     Ok(StateVerification {
         state_id: b.continuity.tme_state_id.clone(),
         entity_serial: b.entity_serial.clone(),

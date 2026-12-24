@@ -116,6 +116,7 @@ impl Memory {
         }
 
         self.validate_experience_context()?;
+        self.validate_runtime_perception()?;
         self.validate_significance_anchors()?;
         self.validate_sleep_cycle()?;
         self.validate_adaptive_acquisition()?;
